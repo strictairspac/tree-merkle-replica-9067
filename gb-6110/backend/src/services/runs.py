@@ -14,15 +14,30 @@ def query():
     return select(runs, cases.c.title.label("case_title")).join(cases, cases.c.id == runs.c.case_id)
 
 
+def _decorate(db, rows):
+    """附加重算链派生信息：原批次被哪个更正批次取代、更正波次进度。"""
+    rows = [dict(row) for row in rows]
+    for row in rows:
+        correction = (row.get("result") or {}).get("correction")
+        row["correction_progress"] = correction["progress"] if correction else None
+        if row["supersedes_run_id"] is not None:
+            row["superseded_by"] = None
+            continue
+        row["superseded_by"] = db.scalar(
+            select(runs.c.id).where(runs.c.supersedes_run_id == row["id"]).limit(1))
+    return rows
+
+
 def get(db, run_id):
     run = db.execute(query().where(runs.c.id == run_id)).mappings().first()
     if run is None:
         raise HTTPException(404, "执行批次不存在")
-    return dict(run)
+    return _decorate(db, [run])[0]
 
 
 def list_entries(db):
-    return [dict(row) for row in db.execute(query().order_by(runs.c.id.desc()).limit(100)).mappings()]
+    rows = db.execute(query().order_by(runs.c.id.desc()).limit(100)).mappings().all()
+    return _decorate(db, rows)
 
 
 def enqueue(db, case_id, parameter, actor):

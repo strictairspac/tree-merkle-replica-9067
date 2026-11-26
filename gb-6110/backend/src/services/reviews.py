@@ -16,6 +16,8 @@ def get(db, run_id):
 
 def sign(db, run_id, data, actor):
     run = runs.get(db, run_id)
+    if run["status"] == JobState.SUPERSEDED:
+        raise HTTPException(409, "该核查单已因换号规则更新失效，请改签关联的更正批次；原单证据保留可查")
     if run["status"] != JobState.DONE:
         raise HTTPException(409, "批次执行成功后才能签核")
     try:

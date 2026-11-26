@@ -40,7 +40,8 @@ def sign(run_id: int, form: ReviewInput, user=Depends(reviewer)):
 def export(run_id: int):
     with engine.connect() as db:
         run = runs.get(db, run_id)
-        if run["status"] != JobState.DONE:
+        # 已完成单可导出；被更正取代的原单同样保留原证据可导出。
+        if run["status"] not in (JobState.DONE, JobState.SUPERSEDED):
             raise HTTPException(409, "没有可导出的执行结果")
         run["review"] = reviews.get(db, run_id)
     return Response(canonical_json(run), media_type="application/json", headers={

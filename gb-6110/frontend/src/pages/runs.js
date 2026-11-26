@@ -7,9 +7,18 @@ import { el } from "../utils/dom.js";
 import { time } from "../utils/format.js";
 
 function reportState(run) {
+  const correction = run.result?.correction;
   return el("div", {class: "stack", id: "run-state"}, status(run.status),
     el("p", {}, run.status === "queued" ? "后台正在处理，页面会自动更新。" : run.failure || run.result?.summary),
-    run.status === "done" ? el("a", {class: "button", href: `#evidence/${run.id}`}, "查看业务证据") : null);
+    correction ? el("p", {"data-testid": "correction-progress", class: "feedback"},
+      `换号更正批次 · 取代原批次 #${correction.supersedes_run_id} · 本波重算进度 ${correction.progress}`) : null,
+    run.status === "superseded" ? el("p", {class: "feedback"},
+      run.superseded_by
+        ? el("span", {}, "该核查单已失效，更正批次：",
+            el("a", {href: `#evidence/${run.superseded_by}`}, `#${run.superseded_by}`))
+        : "该核查单已因换号规则更新失效，更正批次执行中。") : null,
+    run.status === "done" ? el("a", {class: "button", href: `#evidence/${run.id}`}, "查看业务证据") :
+      run.status === "superseded" ? el("a", {class: "button", href: `#evidence/${run.id}`}, "查看原单证据") : null);
 }
 
 export async function runsPage(config, route, signal) {

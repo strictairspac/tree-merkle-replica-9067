@@ -8,6 +8,7 @@ from src.constants.job_state import JobState
 from src.domain import scenario
 from src.models.cases import cases
 from src.models.runs import runs
+from src.services import renumber as renumber_service
 from src.services.audit import record
 from src.utils.serial import content_digest
 
@@ -24,14 +25,36 @@ def service_one():
         if task is None:
             return False
         payload = db.scalar(select(cases.c.payload).where(cases.c.id == task["case_id"]))
+        # 批次执行时读取截至当前的完整换号台账，领域层按快照截止时点自行过滤。
+        events = renumber_service.load_events(db, task["case_id"])
         try:
-            result = scenario.run(payload, task["parameter"], db)
+            result = scenario.run(payload, task["parameter"], db, events)
+            if task["supersedes_run_id"] is not None:
+                result["correction"] = _correction_block(db, task)
             output = {"status": JobState.DONE, "result": result, "digest": content_digest(result)}
         except Exception as exc:
             # Let the failed database transaction roll back before persisting the error.
             raise JobFailure(task["id"], exc) from exc
         finish(db, task["id"], output)
         return True
+
+
+def _correction_block(db, task):
+    """更正批次结果：标明它取代的原批次，以及这一波重算的整体进度。"""
+    wave = db.execute(
+        select(runs.c.id, runs.c.status)
+        .where(runs.c.renumber_event_id == task["renumber_event_id"])
+        .order_by(runs.c.id)
+    ).mappings().all()
+    total = len(wave)
+    finished = sum(1 for row in wave if row["status"] == JobState.DONE)
+    return {
+        "renumber_event_id": task["renumber_event_id"],
+        "supersedes_run_id": task["supersedes_run_id"],
+        "wave_total": total,
+        "wave_finished": finished,
+        "progress": f"{finished}/{total}",
+    }
 
 
 class JobFailure(Exception):

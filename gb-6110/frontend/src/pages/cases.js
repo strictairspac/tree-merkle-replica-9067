@@ -55,5 +55,10 @@ export async function casesPage(config, user, route) {
         [el("p", {}, selected.description), operator ? queueForm(config, selected) : empty("当前账号可查看此资料。"),
           el("details", {}, el("summary", {}, "查看业务数据"), el("pre", {}, JSON.stringify(selected.payload, null, 2)))] :
         empty("先登记一条资料，再提交执行。")),
-      operator ? section("登记新资料", registration(config, selected)) : null));
+      operator ? section("登记新资料", registration(config, selected)) : null,
+      section("换号与重算", selected
+        ? el("div", {class: "stack"},
+            el("p", {class: "empty"}, "登记换牌记录，迟到换号会自动触发受影响批次重算。"),
+            el("a", {class: "button", href: `#renumber/${selected.id}`}, "打开换号台账"))
+        : empty("先选择一份资料。")));
 }

@@ -18,3 +18,9 @@ class RunEntry(BaseModel):
     result: dict | None
     failure: str | None
     digest: str | None
+    renumber_event_id: int | None = None
+    supersedes_run_id: int | None = None
+    # 服务层按重算链计算：该批次被哪个更正批次取代。
+    superseded_by: int | None = None
+    # 更正批次的重算波次进度（如 2/3）。
+    correction_progress: str | None = None
